@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.24.0 (2026-11-29)
+
+Full Changelog: [v0.23.3...v0.24.0](https://github.com/isaacus-dev/isaacus-typescript/compare/v0.23.3...v0.24.0)
+
+### Features
+
+* **api:** add kanon-2.5-embedder ([c8e52cc](https://github.com/isaacus-dev/isaacus-typescript/commit/c8e52cc773c9b52b4959d73ef8f37ee1c55523ed))
+
 ## 0.23.3 (2026-08-24)
 
 Full Changelog: [v0.23.2...v0.23.3](https://github.com/isaacus-dev/isaacus-typescript/compare/v0.23.2...v0.23.3)
