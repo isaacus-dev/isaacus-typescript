@@ -14,7 +14,7 @@ export class Embeddings extends APIResource {
    * @example
    * ```ts
    * const embeddingResponse = await client.embeddings.create({
-   *   model: 'kanon-2-embedder',
+   *   model: 'kanon-2.5-embedder',
    *   texts: [
    *     'Are restraints of trade enforceable under English law?',
    *     'What is a non-compete clause?',
@@ -69,7 +69,7 @@ export interface EmbeddingCreateParams {
    * The ID of the [model](https://docs.isaacus.com/models#embedding) to use for
    * embedding.
    */
-  model: 'kanon-2-embedder';
+  model: 'kanon-2-embedder' | 'kanon-2.5-embedder';
 
   /**
    * The text or array of texts to embed.

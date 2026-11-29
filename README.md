@@ -36,7 +36,7 @@ const client = new Isaacus({
 });
 
 const embeddingResponse = await client.embeddings.create({
-  model: 'kanon-2-embedder',
+  model: 'kanon-2.5-embedder',
   texts: [
     'Are restraints of trade enforceable under English law?',
     'What is a non-compete clause?',
@@ -60,7 +60,7 @@ const client = new Isaacus({
 });
 
 const params: Isaacus.EmbeddingCreateParams = {
-  model: 'kanon-2-embedder',
+  model: 'kanon-2.5-embedder',
   texts: [
     'Are restraints of trade enforceable under English law?',
     'What is a non-compete clause?',
@@ -82,7 +82,7 @@ a subclass of `APIError` will be thrown:
 ```ts
 const embeddingResponse = await client.embeddings
   .create({
-    model: 'kanon-2-embedder',
+    model: 'kanon-2.5-embedder',
     texts: [
       'Are restraints of trade enforceable under English law?',
       'What is a non-compete clause?',
@@ -130,7 +130,7 @@ const client = new Isaacus({
 
 // Or, configure per-request:
 await client.embeddings.create({
-  model: 'kanon-2-embedder',
+  model: 'kanon-2.5-embedder',
   texts: ['Are restraints of trade enforceable under English law?', 'What is a non-compete clause?'],
   task: 'retrieval/query',
 }, {
@@ -151,7 +151,7 @@ const client = new Isaacus({
 
 // Override per-request:
 await client.embeddings.create({
-  model: 'kanon-2-embedder',
+  model: 'kanon-2.5-embedder',
   texts: ['Are restraints of trade enforceable under English law?', 'What is a non-compete clause?'],
   task: 'retrieval/query',
 }, {
@@ -179,7 +179,7 @@ const client = new Isaacus();
 
 const response = await client.embeddings
   .create({
-    model: 'kanon-2-embedder',
+    model: 'kanon-2.5-embedder',
     texts: [
       'Are restraints of trade enforceable under English law?',
       'What is a non-compete clause?',
@@ -192,7 +192,7 @@ console.log(response.statusText); // access the underlying Response object
 
 const { data: embeddingResponse, response: raw } = await client.embeddings
   .create({
-    model: 'kanon-2-embedder',
+    model: 'kanon-2.5-embedder',
     texts: [
       'Are restraints of trade enforceable under English law?',
       'What is a non-compete clause?',

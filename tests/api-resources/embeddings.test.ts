@@ -11,7 +11,7 @@ describe('resource embeddings', () => {
   // Mock server tests are disabled
   test.skip('create: only required params', async () => {
     const responsePromise = client.embeddings.create({
-      model: 'kanon-2-embedder',
+      model: 'kanon-2.5-embedder',
       texts: ['Are restraints of trade enforceable under English law?', 'What is a non-compete clause?'],
     });
     const rawResponse = await responsePromise.asResponse();
@@ -26,7 +26,7 @@ describe('resource embeddings', () => {
   // Mock server tests are disabled
   test.skip('create: required and optional params', async () => {
     const response = await client.embeddings.create({
-      model: 'kanon-2-embedder',
+      model: 'kanon-2.5-embedder',
       texts: ['Are restraints of trade enforceable under English law?', 'What is a non-compete clause?'],
       task: 'retrieval/query',
       overflow_strategy: 'drop_end',
