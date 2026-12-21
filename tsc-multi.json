@@ -2,13 +2,11 @@
   "targets": [
     {
       "extname": ".js",
-      "module": "commonjs",
-      "shareHelpers": "internal/tslib.js"
+      "module": "commonjs"
     },
     {
       "extname": ".mjs",
-      "module": "esnext",
-      "shareHelpers": "internal/tslib.mjs"
+      "module": "esnext"
     }
   ],
   "projects": ["tsconfig.build.json"]

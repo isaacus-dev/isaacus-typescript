@@ -1,4 +1,4 @@
-// File generated from our OpenAPI spec by Stainless. See CONTRIBUTING.md for details.
+// File generated from our OpenAPI spec by Pristine SDK. See CONTRIBUTING.md for details.
 
 import { NullableHeaders } from './headers';
 
@@ -76,6 +76,16 @@ export type RequestOptions = {
   defaultBaseURL?: string | undefined;
 
   __binaryResponse?: boolean | undefined;
+
+  __textResponse?: boolean | undefined;
+
+  __emptyResponse?: boolean | undefined;
+
+  __emptyStatuses?: Array<number> | undefined;
+
+  __optionalBody?: boolean | undefined;
+
+  __nullBody?: boolean | undefined;
 };
 
 export type EncodedContent = { bodyHeaders: HeadersLike; body: BodyInit };

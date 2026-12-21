@@ -1,4 +1,4 @@
-// File generated from our OpenAPI spec by Stainless. See CONTRIBUTING.md for details.
+// File generated from our OpenAPI spec by Pristine SDK. See CONTRIBUTING.md for details.
 
 import type { RequestInit, RequestInfo, BodyInit } from './internal/builtin-types';
 import type { HTTPMethod, PromiseOrValue, MergedRequestInit, FinalizedRequestInit } from './internal/types';
@@ -11,7 +11,7 @@ import type { APIResponseProps } from './internal/parse';
 import { getPlatformHeaders } from './internal/detect-platform';
 import * as Shims from './internal/shims';
 import * as Opts from './internal/request-options';
-import { stringifyQuery } from './internal/utils/query';
+import { formText, stringifyQuery } from './internal/utils/query';
 import { VERSION } from './version';
 import * as Errors from './core/error';
 import * as Uploads from './core/uploads';
@@ -24,6 +24,7 @@ import { Classifications } from './resources/classifications/classifications';
 import { Extractions } from './resources/extractions/extractions';
 import { ILGS } from './resources/ilgs/ilgs';
 import { type Fetch } from './internal/builtin-types';
+import { sendableBody } from './internal/uploads';
 import { HeadersLike, NullableHeaders, buildHeaders } from './internal/headers';
 import { FinalRequestOptions, RequestOptions } from './internal/request-options';
 import { readEnv } from './internal/utils/env';
@@ -240,7 +241,7 @@ export class Isaacus {
   }
 
   protected defaultIdempotencyKey(): string {
-    return `stainless-node-retry-${uuid4()}`;
+    return `isaacus-node-retry-${uuid4()}`;
   }
 
   protected makeStatusError(
@@ -264,13 +265,27 @@ export class Isaacus {
       : new URL(baseURL + (baseURL.endsWith('/') && path.startsWith('/') ? path.slice(1) : path));
 
     const defaultQuery = this.defaultQuery();
-    const pathQuery = Object.fromEntries(url.searchParams);
-    if (!isEmptyObj(defaultQuery) || !isEmptyObj(pathQuery)) {
-      query = { ...pathQuery, ...defaultQuery, ...query };
+    if (!isEmptyObj(defaultQuery)) {
+      query = { ...defaultQuery, ...query };
     }
 
+    // A parameter already in the URL is kept as it is written, unless the request sends one of that name. A name that is not valid percent-encoding is compared as it is written.
     if (typeof query === 'object' && query && !Array.isArray(query)) {
-      url.search = this.stringifyQuery(query);
+      const name = (pair: string) => {
+        const raw = pair.split('=', 1)[0]!.replace(/\+/g, ' ');
+        try {
+          return decodeURIComponent(raw);
+        } catch {
+          return raw;
+        }
+      };
+      const encoded = this.stringifyQuery(query);
+      const sent = new Set(encoded.split('&').filter(Boolean).map(name));
+      const kept = url.search
+        .slice(1)
+        .split('&')
+        .filter((pair) => pair && !sent.has(name(pair)));
+      url.search = [...kept, ...(encoded ? [encoded] : [])].join('&');
     }
 
     return url.toString();
@@ -495,6 +510,7 @@ export class Isaacus {
     controller: AbortController,
   ): Promise<Response> {
     const { signal, method, ...options } = init || {};
+    if (options.body) options.body = (await sendableBody(this.fetch, options.body)) as typeof options.body;
     const abort = this._makeAbort(controller);
     if (signal) signal.addEventListener('abort', abort, { once: true });
 
@@ -553,6 +569,19 @@ export class Isaacus {
     requestLogID: string,
     responseHeaders?: Headers | undefined,
   ): Promise<APIResponseProps> {
+    await sleep(this.retryDelay(retriesRemaining, options.maxRetries ?? this.maxRetries, responseHeaders));
+
+    return this.makeRequest(options, retriesRemaining - 1, requestLogID);
+  }
+
+  /**
+   * Returns the milliseconds to wait before a retry: what the response asks for, or else the default backoff.
+   */
+  private retryDelay(
+    retriesRemaining: number,
+    maxRetries: number,
+    responseHeaders?: Headers | undefined,
+  ): number {
     let timeoutMillis: number | undefined;
 
     // Note the `retry-after-ms` header may not be standard, but is a good idea and we'd like proactive support for it.
@@ -576,14 +605,10 @@ export class Isaacus {
     }
 
     // If the API asks us to wait a certain amount of time, just do what it
-    // says, but otherwise calculate a default
-    if (timeoutMillis === undefined) {
-      const maxRetries = options.maxRetries ?? this.maxRetries;
-      timeoutMillis = this.calculateDefaultRetryTimeoutMillis(retriesRemaining, maxRetries);
-    }
-    await sleep(timeoutMillis);
-
-    return this.makeRequest(options, retriesRemaining - 1, requestLogID);
+    // says, but otherwise calculate a default. A date that cannot be read, one already past, or a wait of more than a minute takes the default.
+    return timeoutMillis !== undefined && timeoutMillis >= 0 && timeoutMillis <= 60 * 1000 ?
+        timeoutMillis
+      : this.calculateDefaultRetryTimeoutMillis(retriesRemaining, maxRetries);
   }
 
   private calculateDefaultRetryTimeoutMillis(retriesRemaining: number, maxRetries: number): number {
@@ -614,6 +639,9 @@ export class Isaacus {
     const { bodyHeaders, body } = this.buildBody({ options });
     const reqHeaders = await this.buildHeaders({ options: inputOptions, method, bodyHeaders, retryCount });
 
+    // A request without a body has no content type, such as one a method gives a form it leaves out, which would declare content that is not there. An empty body is sent as none.
+    if (!body) reqHeaders.delete('content-type');
+
     const req: FinalizedRequestInit = {
       method,
       headers: reqHeaders,
@@ -640,7 +668,8 @@ export class Isaacus {
     retryCount: number;
   }): Promise<Headers> {
     let idempotencyHeaders: HeadersLike = {};
-    if (this.idempotencyHeader && method !== 'get') {
+    // A safe method, which changes nothing, needs no key to be retried.
+    if (this.idempotencyHeader && !['get', 'head', 'options'].includes(method)) {
       if (!options.idempotencyKey) options.idempotencyKey = this.defaultIdempotencyKey();
       idempotencyHeaders[this.idempotencyHeader] = options.idempotencyKey;
     }
@@ -650,8 +679,8 @@ export class Isaacus {
       {
         Accept: 'application/json',
         'User-Agent': this.getUserAgent(),
-        'X-Stainless-Retry-Count': String(retryCount),
-        ...(options.timeout ? { 'X-Stainless-Timeout': String(Math.trunc(options.timeout / 1000)) } : {}),
+        'X-Isaacus-Retry-Count': String(retryCount),
+        ...(options.timeout ? { 'X-Isaacus-Timeout': String(Math.trunc(options.timeout / 1000)) } : {}),
         ...getPlatformHeaders(),
       },
       await this.authHeaders(options),
@@ -675,15 +704,22 @@ export class Isaacus {
     bodyHeaders: HeadersLike;
     body: BodyInit | undefined;
   } {
-    const { body, headers: rawHeaders } = options;
-    if (!body) {
-      // A resource method always passes a `body` key when its operation defines a
-      // request body, even if the caller omitted an optional body param. Keep the
-      // content-type for those, and only elide it for operations with no body at
-      // all (e.g. GET/DELETE).
-      if (body == null && 'body' in options) {
-        return this.#encoder({ body, headers: buildHeaders([rawHeaders]) });
-      }
+    const { headers: rawHeaders } = options;
+    // A body the operation does not require is sent only where the call gives one of its properties.
+    const body =
+      (
+        options.__optionalBody &&
+        typeof options.body === 'object' &&
+        Object.values(options.body ?? {}).every((value) => value === undefined)
+      ) ?
+        undefined
+      : options.body;
+    // A body whose schema allows `null` is sent as JSON `null` where the call gives `null`.
+    if (body === null && options.__nullBody) {
+      return this.#encoder({ body, headers: buildHeaders([rawHeaders]) });
+    }
+    // A request without a body has no content type, which would declare content that is not there. A body of `false`, `0`, or `''` is still sent.
+    if (body === undefined || body === null) {
       return { bodyHeaders: undefined, body: undefined };
     }
     const headers = buildHeaders([rawHeaders]);
@@ -713,11 +749,12 @@ export class Isaacus {
       return { bodyHeaders: undefined, body: Shims.ReadableStreamFrom(body as AsyncIterable<Uint8Array>) };
     } else if (
       typeof body === 'object' &&
-      headers.values.get('content-type') === 'application/x-www-form-urlencoded'
+      headers.values.get('content-type')?.split(';')[0]!.trim().toLowerCase() ===
+        'application/x-www-form-urlencoded'
     ) {
       return {
         bodyHeaders: { 'content-type': 'application/x-www-form-urlencoded' },
-        body: this.stringifyQuery(body),
+        body: formText(body),
       };
     } else {
       return this.#encoder({ body, headers });
@@ -731,6 +768,7 @@ export class Isaacus {
   static APIError = Errors.APIError;
   static APIConnectionError = Errors.APIConnectionError;
   static APIConnectionTimeoutError = Errors.APIConnectionTimeoutError;
+  static APIResponseValidationError = Errors.APIResponseValidationError;
   static APIUserAbortError = Errors.APIUserAbortError;
   static NotFoundError = Errors.NotFoundError;
   static ConflictError = Errors.ConflictError;

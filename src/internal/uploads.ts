@@ -1,7 +1,8 @@
 import { type RequestOptions } from './request-options';
-import type { FilePropertyBag, Fetch } from './builtin-types';
-import type { Isaacus } from '../client';
+import type { Fetch, FilePropertyBag } from './builtin-types';
+import { buildHeaders } from './headers';
 import { ReadableStreamFrom } from './shims';
+import { type Style, styledPairs } from './utils/query';
 
 export type BlobPart = string | ArrayBuffer | ArrayBufferView | Blob | DataView;
 type FsReadStream = AsyncIterable<Uint8Array> & { path: string | { toString(): string } };
@@ -68,82 +69,133 @@ export function getName(value: any): string | undefined {
 export const isAsyncIterable = (value: any): value is AsyncIterable<any> =>
   value != null && typeof value === 'object' && typeof value[Symbol.asyncIterator] === 'function';
 
-/**
- * Returns a multipart/form-data request if any part of the given request body contains a File / Blob value.
- * Otherwise returns the request as is.
- */
-export const maybeMultipartFormRequestOptions = async (
-  opts: RequestOptions,
-  fetch: Isaacus | Fetch,
-): Promise<RequestOptions> => {
-  if (!hasUploadableValue(opts.body)) return opts;
+const readsWebBodies = /* @__PURE__ */ new WeakMap<Fetch, Promise<boolean>>();
 
-  return { ...opts, body: await createForm(opts.body, fetch) };
-};
+/**
+ * Returns a request body that `fetch` can send. A `fetch` such as `node-fetch` 2 cannot read a `Blob` or a `ReadableStream`: it fails on the first and sends the text `[object ReadableStream]` for the second. For such a `fetch`, these bodies are read into bytes. A `fetch` is judged by the `Response` class it exposes, if it exposes one, and the standard `fetch` exposes none.
+ */
+export async function sendableBody(fetch: Fetch, body: unknown): Promise<unknown> {
+  const web =
+    (typeof Blob !== 'undefined' && body instanceof Blob) ||
+    (typeof ReadableStream !== 'undefined' && body instanceof ReadableStream);
+  const FetchResponse: (new (body: unknown) => Response) | undefined = (fetch as any).Response;
+  if (!web || typeof FetchResponse !== 'function') return body;
+
+  let reads = readsWebBodies.get(fetch);
+  if (!reads) {
+    reads = (async () => {
+      try {
+        const stream = new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode('x'));
+            controller.close();
+          },
+        });
+        const texts = await Promise.all([
+          new FetchResponse(new Blob(['x'])).text(),
+          new FetchResponse(stream).text(),
+        ]);
+        return texts.every((text) => text === 'x');
+      } catch {
+        // A `fetch` whose `Response` cannot be tried is given the body as it is.
+        return true;
+      }
+    })();
+    readsWebBodies.set(fetch, reads);
+  }
+
+  return (await reads) ? body : (
+      new Uint8Array(await new Response(body as Blob | ReadableStream).arrayBuffer())
+    );
+}
 
 type MultipartFormRequestOptions = Omit<RequestOptions, 'body'> & { body: unknown };
 
+/**
+ * Returns a request whose body is sent as `media`, `multipart/form-data` unless another multipart media type is given. `encodings` say how the properties they name are written, and `partTypes` give the content type of the parts they name. A body the operation does not require has no request body where the call gives none of its properties.
+ *
+ * The second argument, the client or its `fetch`, is not used, as the form is written here whatever `fetch` sends it.
+ */
 export const multipartFormRequestOptions = async (
   opts: MultipartFormRequestOptions,
-  fetch: Isaacus | Fetch,
+  _client?: unknown,
+  encodings: Record<string, Style> = {},
+  partTypes: Record<string, string> = {},
+  media: string = 'multipart/form-data',
 ): Promise<RequestOptions> => {
-  return { ...opts, body: await createForm(opts.body, fetch) };
-};
+  if (opts.__optionalBody && Object.values(opts.body ?? {}).every((value) => value === undefined)) {
+    return { ...opts, body: undefined };
+  }
 
-const supportsFormDataMap = /* @__PURE__ */ new WeakMap<Fetch, Promise<boolean>>();
+  const { body, type } = await writeForm(opts.body, encodings, partTypes, media);
+  // The content type names the boundary between the parts, so it comes after the caller's headers. The form holds a property the call gives, so the client sends it rather than read it as a body to leave out.
+  return {
+    ...opts,
+    body,
+    __optionalBody: false,
+    headers: buildHeaders([opts.headers, { 'Content-Type': type }]),
+  };
+};
 
 /**
- * node-fetch doesn't support the global FormData object in recent node versions. Instead of sending
- * properly-encoded form data, it just stringifies the object, resulting in a request body of "[object FormData]".
- * This function detects if the fetch function provided supports the global FormData object to avoid
- * confusing error messages later on.
+ * A part of a multipart body: its name, its content, the name of the file it is, if it is one, and its content type, if it has one.
  */
-function supportsFormData(fetchObject: Isaacus | Fetch): Promise<boolean> {
-  const fetch: Fetch = typeof fetchObject === 'function' ? fetchObject : (fetchObject as any).fetch;
-  const cached = supportsFormDataMap.get(fetch);
-  if (cached) return cached;
-  const promise = (async () => {
-    try {
-      const FetchResponse = (
-        'Response' in fetch ?
-          fetch.Response
-        : (await fetch('data:,')).constructor) as typeof Response;
-      const data = new FormData();
-      if (data.toString() === (await new FetchResponse(data).text())) {
-        return false;
-      }
-      return true;
-    } catch {
-      // avoid false negatives
-      return true;
-    }
-  })();
-  supportsFormDataMap.set(fetch, promise);
-  return promise;
-}
-
-export const createForm = async <T = Record<string, unknown>>(
-  body: T | undefined,
-  fetch: Isaacus | Fetch,
-): Promise<FormData> => {
-  if (!(await supportsFormData(fetch))) {
-    throw new TypeError(
-      'The provided fetch function does not support file uploads with the current global FormData class.',
-    );
-  }
-  const form = new FormData();
-  await Promise.all(Object.entries(body || {}).map(([key, value]) => addFormValue(form, key, value)));
-  return form;
+type Part = {
+  name: string;
+  content: string | Blob;
+  filename?: string | undefined;
+  type?: string | undefined;
 };
 
-// We check for Blob not File because Bun.File doesn't inherit from File,
-// but they both inherit from Blob and have a `name` property at runtime.
-const isNamedBlob = (value: unknown) => value instanceof Blob && 'name' in value;
+/**
+ * Returns a body as `media`, and its content type, which names the boundary between its parts. Each part has a `form-data` disposition that names it, whatever the multipart media type.
+ *
+ * A property its encoding gives a style is a part for each pair of that style. A file is a part with its name and content type, or else the content type the encoding gives, or `application/octet-stream`. An array or object the encoding does not name is written as the multipart settings say. A value whose encoding is JSON is JSON, and anything else is text.
+ */
+export const writeForm = async (
+  body: unknown,
+  encodings: Record<string, Style> = {},
+  partTypes: Record<string, string> = {},
+  media: string = 'multipart/form-data',
+): Promise<{ body: Blob; type: string }> => {
+  const parts: Part[] = [];
+  const own = <T>(map: Record<string, T>, key: string) =>
+    Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
+  for (const [key, value] of Object.entries(body || {})) {
+    await addParts(parts, key, value, own(encodings, key), own(partTypes, key));
+  }
 
+  // A name or file name escapes a quote and a line break, as browsers do.
+  const escape = (text: string) => text.replace(/\r/g, '%0D').replace(/\n/g, '%0A').replace(/"/g, '%22');
+  const boundary = `----FormBoundary${Array.from({ length: 4 }, () =>
+    Math.random().toString(16).slice(2, 10),
+  ).join('')}`;
+  const chunks: BlobPart[] = [];
+  for (const part of parts) {
+    let head = `--${boundary}\r\nContent-Disposition: form-data; name="${escape(part.name)}"`;
+    if (part.filename !== undefined) head += `; filename="${escape(part.filename)}"`;
+    if (part.type) head += `\r\nContent-Type: ${part.type}`;
+    chunks.push(`${head}\r\n\r\n`, part.content, '\r\n');
+  }
+  chunks.push(`--${boundary}--\r\n`);
+
+  const type = `${media}; boundary=${boundary}`;
+  return { body: new Blob(chunks as any, { type }), type };
+};
+
+/**
+ * Returns a body as `FormData`, its properties written as `writeForm` writes them. The second argument, a `fetch`, is not used.
+ */
+export const createForm = async (body: unknown, _fetch?: unknown): Promise<FormData> => {
+  const { body: written, type } = await writeForm(body);
+  return new Response(written, { headers: { 'Content-Type': type } }).formData();
+};
+
+// A `Blob` is a file, as is a `File`, which is one, and a `Bun.File`, which is one but no `File`.
 const isUploadable = (value: unknown) =>
   typeof value === 'object' &&
   value !== null &&
-  (value instanceof Response || isAsyncIterable(value) || isNamedBlob(value));
+  (value instanceof Response || isAsyncIterable(value) || value instanceof Blob);
 
 const hasUploadableValue = (value: unknown): boolean => {
   if (isUploadable(value)) return true;
@@ -156,32 +208,91 @@ const hasUploadableValue = (value: unknown): boolean => {
   return false;
 };
 
-const addFormValue = async (form: FormData, key: string, value: unknown): Promise<void> => {
-  if (value === undefined) return;
-  if (value == null) {
+const filePart = async (name: string, value: unknown, type: string | undefined): Promise<Part> => {
+  const blob =
+    value instanceof Blob ? value
+    : value instanceof Response ? await value.blob()
+    : await new Response(ReadableStreamFrom(value as AsyncIterable<Uint8Array>)).blob();
+  return {
+    name,
+    content: blob,
+    filename: getName(value) ?? 'unknown_file',
+    type: blob.type || type || 'application/octet-stream',
+  };
+};
+
+/**
+ * Adds the parts of a property of a multipart body, in order, reading each file as it comes. `null` is JSON where the encoding is JSON, and a pair of the style an encoding gives; inside an array or object it is left out, and a form has no other way to send it, so it is refused at the top.
+ */
+const addParts = async (
+  parts: Part[],
+  name: string,
+  value: unknown,
+  encoding: Style | undefined,
+  type: string | undefined,
+  top = true,
+): Promise<void> => {
+  if (value === undefined || (value === null && !top)) return;
+
+  if (value === null && (!encoding || encoding[0] === 'text')) {
     throw new TypeError(
-      `Received null for "${key}"; to pass null in FormData, you must use the string 'null'`,
+      `A form cannot send null for "${name}": give the text 'null', or leave the property out`,
     );
   }
 
-  // TODO: make nested formats configurable
-  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
-    form.append(key, String(value));
-  } else if (value instanceof Response) {
-    form.append(key, makeFile([await value.blob()], getName(value)));
-  } else if (isAsyncIterable(value)) {
-    form.append(key, makeFile([await new Response(ReadableStreamFrom(value)).blob()], getName(value)));
-  } else if (isNamedBlob(value)) {
-    form.append(key, value, getName(value));
-  } else if (Array.isArray(value)) {
-    await Promise.all(value.map((entry) => addFormValue(form, key + '[]', entry)));
-  } else if (typeof value === 'object') {
-    await Promise.all(
-      Object.entries(value).map(([name, prop]) => addFormValue(form, `${key}[${name}]`, prop)),
-    );
-  } else {
-    throw new TypeError(
-      `Invalid value given to form, expected a string, number, boolean, object, Array, File or Blob but got ${value} instead`,
-    );
+  if (encoding && encoding[0] !== 'json' && encoding[0] !== 'text') {
+    for (const pair of styledPairs(name, value, encoding)) {
+      const at = pair.indexOf('=');
+      parts.push({
+        name: decodeURIComponent(pair.slice(0, at)),
+        content: decodeURIComponent(pair.slice(at + 1)),
+        type,
+      });
+    }
+    return;
   }
+
+  if (isUploadable(value)) {
+    parts.push(await filePart(name, value, type));
+    return;
+  }
+
+  if (Array.isArray(value)) {
+    for (const entry of value) {
+      await addParts(parts, encoding ? name : `${name}[]`, entry, encoding, type, false);
+    }
+    return;
+  }
+
+  if (value !== null && typeof value === 'object' && !(value instanceof Date)) {
+    if (!encoding) {
+      for (const [property, each] of Object.entries(value)) {
+        await addParts(parts, `${name}[${property}]`, each, undefined, undefined, false);
+      }
+      return;
+    }
+    // A file inside an object is a part of its own, as JSON cannot contain it, and an object that holds nothing else is sent as those parts alone.
+    const rest: Record<string, unknown> = {};
+    let filed = false;
+    for (const [property, each] of Object.entries(value)) {
+      if (hasUploadableValue(each)) {
+        filed = true;
+        await addParts(parts, `${name}[${property}]`, each, undefined, undefined, false);
+      } else {
+        rest[property] = each;
+      }
+    }
+    if (!filed || Object.keys(rest).length) {
+      parts.push({ name, content: JSON.stringify(rest), type: type ?? 'application/json' });
+    }
+    return;
+  }
+
+  if (encoding?.[0] === 'json') {
+    parts.push({ name, content: JSON.stringify(value), type: type ?? 'application/json' });
+    return;
+  }
+
+  const text = value instanceof Date ? value.toISOString() : String(value);
+  parts.push({ name, content: text, type });
 };

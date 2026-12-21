@@ -1,4 +1,4 @@
-// File generated from our OpenAPI spec by Stainless. See CONTRIBUTING.md for details.
+// File generated from our OpenAPI spec by Pristine SDK. See CONTRIBUTING.md for details.
 
 import { VERSION } from '../version';
 
@@ -50,68 +50,68 @@ type PlatformName =
   | 'Unknown';
 type Browser = 'ie' | 'edge' | 'chrome' | 'firefox' | 'safari';
 type PlatformProperties = {
-  'X-Stainless-Lang': 'js';
-  'X-Stainless-Package-Version': string;
-  'X-Stainless-OS': PlatformName;
-  'X-Stainless-Arch': Arch;
-  'X-Stainless-Runtime': 'node' | 'deno' | 'edge' | `browser:${Browser}` | 'unknown';
-  'X-Stainless-Runtime-Version': string;
+  'X-Isaacus-Lang': 'js';
+  'X-Isaacus-Package-Version': string;
+  'X-Isaacus-OS': PlatformName;
+  'X-Isaacus-Arch': Arch;
+  'X-Isaacus-Runtime': 'node' | 'deno' | 'edge' | `browser:${Browser}` | 'unknown';
+  'X-Isaacus-Runtime-Version': string;
 };
 const getPlatformProperties = (): PlatformProperties => {
   const detectedPlatform = getDetectedPlatform();
   if (detectedPlatform === 'deno') {
     return {
-      'X-Stainless-Lang': 'js',
-      'X-Stainless-Package-Version': VERSION,
-      'X-Stainless-OS': normalizePlatform(Deno.build.os),
-      'X-Stainless-Arch': normalizeArch(Deno.build.arch),
-      'X-Stainless-Runtime': 'deno',
-      'X-Stainless-Runtime-Version':
+      'X-Isaacus-Lang': 'js',
+      'X-Isaacus-Package-Version': VERSION,
+      'X-Isaacus-OS': normalizePlatform(Deno.build.os),
+      'X-Isaacus-Arch': normalizeArch(Deno.build.arch),
+      'X-Isaacus-Runtime': 'deno',
+      'X-Isaacus-Runtime-Version':
         typeof Deno.version === 'string' ? Deno.version : Deno.version?.deno ?? 'unknown',
     };
   }
   if (typeof EdgeRuntime !== 'undefined') {
     return {
-      'X-Stainless-Lang': 'js',
-      'X-Stainless-Package-Version': VERSION,
-      'X-Stainless-OS': 'Unknown',
-      'X-Stainless-Arch': `other:${EdgeRuntime}`,
-      'X-Stainless-Runtime': 'edge',
-      'X-Stainless-Runtime-Version': (globalThis as any).process.version,
+      'X-Isaacus-Lang': 'js',
+      'X-Isaacus-Package-Version': VERSION,
+      'X-Isaacus-OS': 'Unknown',
+      'X-Isaacus-Arch': `other:${EdgeRuntime}`,
+      'X-Isaacus-Runtime': 'edge',
+      'X-Isaacus-Runtime-Version': (globalThis as any).process.version,
     };
   }
   // Check if Node.js
   if (detectedPlatform === 'node') {
     return {
-      'X-Stainless-Lang': 'js',
-      'X-Stainless-Package-Version': VERSION,
-      'X-Stainless-OS': normalizePlatform((globalThis as any).process.platform ?? 'unknown'),
-      'X-Stainless-Arch': normalizeArch((globalThis as any).process.arch ?? 'unknown'),
-      'X-Stainless-Runtime': 'node',
-      'X-Stainless-Runtime-Version': (globalThis as any).process.version ?? 'unknown',
+      'X-Isaacus-Lang': 'js',
+      'X-Isaacus-Package-Version': VERSION,
+      'X-Isaacus-OS': normalizePlatform((globalThis as any).process.platform ?? 'unknown'),
+      'X-Isaacus-Arch': normalizeArch((globalThis as any).process.arch ?? 'unknown'),
+      'X-Isaacus-Runtime': 'node',
+      'X-Isaacus-Runtime-Version': (globalThis as any).process.version ?? 'unknown',
     };
   }
 
   const browserInfo = getBrowserInfo();
   if (browserInfo) {
     return {
-      'X-Stainless-Lang': 'js',
-      'X-Stainless-Package-Version': VERSION,
-      'X-Stainless-OS': 'Unknown',
-      'X-Stainless-Arch': 'unknown',
-      'X-Stainless-Runtime': `browser:${browserInfo.browser}`,
-      'X-Stainless-Runtime-Version': browserInfo.version,
+      'X-Isaacus-Lang': 'js',
+      'X-Isaacus-Package-Version': VERSION,
+      'X-Isaacus-OS': 'Unknown',
+      'X-Isaacus-Arch': 'unknown',
+      'X-Isaacus-Runtime': `browser:${browserInfo.browser}`,
+      'X-Isaacus-Runtime-Version': browserInfo.version,
     };
   }
 
   // TODO add support for Cloudflare workers, etc.
   return {
-    'X-Stainless-Lang': 'js',
-    'X-Stainless-Package-Version': VERSION,
-    'X-Stainless-OS': 'Unknown',
-    'X-Stainless-Arch': 'unknown',
-    'X-Stainless-Runtime': 'unknown',
-    'X-Stainless-Runtime-Version': 'unknown',
+    'X-Isaacus-Lang': 'js',
+    'X-Isaacus-Package-Version': VERSION,
+    'X-Isaacus-OS': 'Unknown',
+    'X-Isaacus-Arch': 'unknown',
+    'X-Isaacus-Runtime': 'unknown',
+    'X-Isaacus-Runtime-Version': 'unknown',
   };
 };
 

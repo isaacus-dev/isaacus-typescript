@@ -1,10 +1,10 @@
-// File generated from our OpenAPI spec by Stainless. See CONTRIBUTING.md for details.
+// File generated from our OpenAPI spec by Pristine SDK. See CONTRIBUTING.md for details.
 
 import { APIPromise } from 'isaacus/core/api-promise';
 
 import util from 'node:util';
 import Isaacus from 'isaacus';
-import { APIUserAbortError } from 'isaacus';
+import { APIResponseValidationError, APIUserAbortError } from 'isaacus';
 const defaultFetch = fetch;
 
 describe('instantiate client', () => {
@@ -73,6 +73,7 @@ describe('instantiate client', () => {
           options: {
             method: 'get',
             path: '/',
+            __emptyResponse: true,
           },
         }),
       );
@@ -473,6 +474,45 @@ describe('request building', () => {
   });
 });
 
+describe('response parsing', () => {
+  const client = new Isaacus({ apiKey: 'My API Key' });
+  const parse = (options: object, body: ConstructorParameters<typeof Response>[0] = null, status = 200) =>
+    new APIPromise(
+      client,
+      Promise.resolve({
+        response: new Response(body, { status }),
+        controller: new AbortController(),
+        requestLogID: 'log_000000',
+        retryOfRequestLogID: undefined,
+        startTime: Date.now(),
+        options: { method: 'get' as const, path: '/', ...options },
+      }),
+    );
+
+  test('an empty body is an error, unless the method returns text or declares no body', async () => {
+    await expect(parse({})).rejects.toThrow(APIResponseValidationError);
+    await expect(parse({ __binaryResponse: true })).rejects.toThrow(APIResponseValidationError);
+    expect(await parse({ __textResponse: true })).toBe('');
+    expect(await parse({ __emptyResponse: true })).toBeNull();
+  });
+
+  test('a binary response is returned unread, and a method that declares no body returns no value', async () => {
+    const binary = (await parse({ __binaryResponse: true }, 'bytes')) as unknown as Response;
+    expect(await binary.text()).toBe('bytes');
+    expect(await parse({ __emptyResponse: true }, 'surplus')).toBeNull();
+    expect(await parse({ __emptyStatuses: [202] }, 'surplus', 202)).toBeNull();
+  });
+
+  test('a method that declares no body does not read the body it receives', async () => {
+    const failing = new ReadableStream({
+      start(controller) {
+        controller.error(new Error('the body failed'));
+      },
+    });
+    expect(await parse({ __emptyResponse: true }, failing)).toBeNull();
+  });
+});
+
 describe('default encoder', () => {
   const client = new Isaacus({ apiKey: 'My API Key' });
 
@@ -601,7 +641,7 @@ describe('retries', () => {
 
     expect(await client.request({ path: '/foo', method: 'get' })).toEqual({ a: 1 });
 
-    expect((capturedRequest!.headers as Headers).get('x-stainless-retry-count')).toEqual('2');
+    expect((capturedRequest!.headers as Headers).get('x-isaacus-retry-count')).toEqual('2');
     expect(count).toEqual(3);
   });
 
@@ -631,11 +671,11 @@ describe('retries', () => {
       await client.request({
         path: '/foo',
         method: 'get',
-        headers: { 'X-Stainless-Retry-Count': null },
+        headers: { 'X-Isaacus-Retry-Count': null },
       }),
     ).toEqual({ a: 1 });
 
-    expect((capturedRequest!.headers as Headers).has('x-stainless-retry-count')).toBe(false);
+    expect((capturedRequest!.headers as Headers).has('x-isaacus-retry-count')).toBe(false);
   });
 
   test('omit retry count header by default', async () => {
@@ -658,7 +698,7 @@ describe('retries', () => {
       apiKey: 'My API Key',
       fetch: testFetch,
       maxRetries: 4,
-      defaultHeaders: { 'X-Stainless-Retry-Count': null },
+      defaultHeaders: { 'X-Isaacus-Retry-Count': null },
     });
 
     expect(
@@ -668,7 +708,7 @@ describe('retries', () => {
       }),
     ).toEqual({ a: 1 });
 
-    expect(capturedRequest!.headers as Headers).not.toHaveProperty('x-stainless-retry-count');
+    expect(capturedRequest!.headers as Headers).not.toHaveProperty('x-isaacus-retry-count');
   });
 
   test('overwrite retry count header', async () => {
@@ -697,11 +737,11 @@ describe('retries', () => {
       await client.request({
         path: '/foo',
         method: 'get',
-        headers: { 'X-Stainless-Retry-Count': '42' },
+        headers: { 'X-Isaacus-Retry-Count': '42' },
       }),
     ).toEqual({ a: 1 });
 
-    expect((capturedRequest!.headers as Headers).get('x-stainless-retry-count')).toEqual('42');
+    expect((capturedRequest!.headers as Headers).get('x-isaacus-retry-count')).toEqual('42');
   });
 
   test('retry on 429 with retry-after', async () => {

@@ -1,15 +1,79 @@
 import { IsaacusError } from '../../core/error';
 
 /**
- * Percent-encode everything that isn't safe to have in a path without encoding safe chars.
- *
- * Taken from https://datatracker.ietf.org/doc/html/rfc3986#section-3.3:
- * > unreserved  = ALPHA / DIGIT / "-" / "." / "_" / "~"
- * > sub-delims  = "!" / "$" / "&" / "'" / "(" / ")" / "*" / "+" / "," / ";" / "="
- * > pchar       = unreserved / pct-encoded / sub-delims / ":" / "@"
+ * Percent-encodes a path parameter for use in a URI path segment: every character but those RFC 3986 §3.3 allows
+ * in a segment, the unreserved ones, the sub-delimiters, `:`, and `@`.
  */
 export function encodeURIPath(str: string) {
   return str.replace(/[^A-Za-z0-9\-._~!$&'()*+,;=:@]+/g, encodeURIComponent);
+}
+
+/**
+ * A path parameter written in an OpenAPI style, and percent-encoded already, which the `path` tag sends as it is.
+ */
+export class PathValue {
+  constructor(readonly text: string) {}
+
+  toString(): string {
+    return this.text;
+  }
+}
+
+/**
+ * Returns a path parameter written in OpenAPI's `simple`, `label`, or `matrix` style, or as JSON for `json`, as
+ * RFC 6570 expands it. An array joins its items, and an object its properties' names and values, with commas,
+ * or, where it explodes, joins `name=value` pairs, and the label and matrix styles separate exploded items with
+ * `.` and `;name=`.
+ */
+export function pathValue(name: string, value: unknown, style: string, explode: boolean): PathValue {
+  if (style === 'json') {
+    return new PathValue(encodeURIPath(JSON.stringify(value)));
+  }
+  const text = (item: unknown): string => {
+    if (item !== null && typeof item === 'object' && !(item instanceof Date)) {
+      throw new IsaacusError(
+        `The path parameter ${name} has a list or object inside a list or object, which its style cannot serialize.`,
+      );
+    }
+    return encodeURIPath(
+      item == null ? ''
+      : item instanceof Date ? item.toISOString()
+      : String(item),
+    );
+  };
+  const key = encodeURIPath(name);
+  const prefix =
+    style === 'label' ? '.'
+    : style === 'matrix' ? ';'
+    : '';
+  if (Array.isArray(value)) {
+    const items = value.filter((item) => item != null).map(text);
+    if (style === 'matrix') {
+      return new PathValue(
+        explode ? items.map((item) => `;${key}=${item}`).join('') : `;${key}=${items.join(',')}`,
+      );
+    }
+    return new PathValue(prefix + items.join(explode && style === 'label' ? '.' : ','));
+  }
+  if (value !== null && typeof value === 'object' && !(value instanceof Date)) {
+    const entries = Object.entries(value as Record<string, unknown>).filter(([, each]) => each != null);
+    if (explode) {
+      const joiner =
+        style === 'label' ? '.'
+        : style === 'matrix' ? ';'
+        : ',';
+      return new PathValue(
+        prefix + entries.map(([k, each]) => `${encodeURIPath(k)}=${text(each)}`).join(joiner),
+      );
+    }
+    const joined = entries.flatMap(([k, each]) => [encodeURIPath(k), text(each)]).join(',');
+    return new PathValue(style === 'matrix' ? `;${key}=${joined}` : prefix + joined);
+  }
+  if (style === 'matrix') {
+    const written = text(value);
+    return new PathValue(written ? `;${key}=${written}` : `;${key}`);
+  }
+  return new PathValue(prefix + text(value));
 }
 
 const EMPTY = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.create(null));
@@ -26,9 +90,11 @@ export const createPathTagFunction = (pathEncoder = encodeURIPath) =>
         postPath = true;
       }
       const value = params[index];
-      let encoded = (postPath ? encodeURIComponent : pathEncoder)('' + value);
+      let encoded =
+        value instanceof PathValue ? value.text : (postPath ? encodeURIComponent : pathEncoder)('' + value);
       if (
         index !== params.length &&
+        !(value instanceof PathValue) &&
         (value == null ||
           (typeof value === 'object' &&
             // handle values from other realms

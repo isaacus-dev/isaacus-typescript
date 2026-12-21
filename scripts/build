@@ -36,6 +36,8 @@ node scripts/utils/make-dist-package-json.cjs > dist/package.json
 # compat. No way to get that from index.ts because it would cause compile errors
 # when building .mjs
 node scripts/utils/fix-index-exports.cjs
+# write .d.mts declarations for the .mjs files, which tsc-multi does not emit
+node scripts/utils/make-esm-declarations.cjs
 cp tsconfig.dist-src.json dist/src/tsconfig.json
 
 node scripts/utils/postprocess-files.cjs

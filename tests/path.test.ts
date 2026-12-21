@@ -445,18 +445,17 @@ describe('encodeURIPath', () => {
   for (const param of testCases) {
     test('properly encodes ' + inspect(param), () => {
       const encoded = encodeURIPath(param);
-      const naiveEncoded = encodeURIComponent(param);
-      // we should never encode more characters than encodeURIComponent
-      expect(naiveEncoded.length).toBeGreaterThanOrEqual(encoded.length);
+      // A path segment holds the unreserved characters, the sub-delimiters, `:`, and `@` as they are, and every other character percent-encoded.
+      const kept = Array.from(param, (char) =>
+        /[A-Za-z0-9\-._~!$&'()*+,;=:@]/.test(char) ? char : encodeURIComponent(char),
+      );
+      expect(encoded).toBe(kept.join(''));
       expect(decodeURIComponent(encoded)).toBe(param);
     });
   }
 
-  test("leaves ':' intact", () => {
-    expect(encodeURIPath(':')).toBe(':');
-  });
-
-  test("leaves '@' intact", () => {
-    expect(encodeURIPath('@')).toBe('@');
+  test('keeps the characters a path segment may hold, and encodes the rest', () => {
+    expect(encodeURIPath(":@!'()*,;=&+$ /?#%")).toBe(":@!'()*,;=&+$%20%2F%3F%23%25");
+    expect(encodeURIPath('aZ09-._~')).toBe('aZ09-._~');
   });
 });

@@ -1,4 +1,4 @@
-// File generated from our OpenAPI spec by Stainless. See CONTRIBUTING.md for details.
+// File generated from our OpenAPI spec by Pristine SDK. See CONTRIBUTING.md for details.
 
 import { castToError } from '../internal/errors';
 
@@ -128,3 +128,5 @@ export class UnprocessableEntityError extends APIError<422, Headers> {}
 export class RateLimitError extends APIError<429, Headers> {}
 
 export class InternalServerError extends APIError<number, Headers> {}
+
+export class APIResponseValidationError extends APIError<number, Headers> {}
