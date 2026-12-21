@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.25.0](https://github.com/isaacus-dev/isaacus-typescript/compare/v0.24.0...v0.25.0) (2026-12-21)
+
+
+### Features
+
+* **api:** update from the OpenAPI spec ([#76](https://github.com/isaacus-dev/isaacus-typescript/issues/76)) ([5ddfd2d](https://github.com/isaacus-dev/isaacus-typescript/commit/5ddfd2d29fcd5b915619001f444d3aab3d3bf6a6))
+
+
+### Chores
+
+* generate with Pristine SDK ([328ed28](https://github.com/isaacus-dev/isaacus-typescript/commit/328ed287561754a00175cb794c48c402bcbea8f4))
+
 ## 0.24.0 (2026-11-29)
 
 Full Changelog: [v0.23.3...v0.24.0](https://github.com/isaacus-dev/isaacus-typescript/compare/v0.23.3...v0.24.0)
