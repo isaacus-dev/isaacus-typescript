@@ -8,8 +8,7 @@ const client = new Isaacus({
 });
 
 describe('resource qa', () => {
-  // Mock server tests are disabled
-  test.skip('create: only required params', async () => {
+  test('create: only required params', async () => {
     const responsePromise = client.extractions.qa.create({
       model: 'kanon-answer-extractor',
       query: 'What is the punishment for murder in Victoria?',
@@ -26,8 +25,7 @@ describe('resource qa', () => {
     expect(dataAndResponse.response).toBe(rawResponse);
   });
 
-  // Mock server tests are disabled
-  test.skip('create: required and optional params', async () => {
+  test('create: required and optional params', async () => {
     const response = await client.extractions.qa.create({
       model: 'kanon-answer-extractor',
       query: 'What is the punishment for murder in Victoria?',

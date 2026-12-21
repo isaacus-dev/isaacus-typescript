@@ -8,8 +8,7 @@ const client = new Isaacus({
 });
 
 describe('resource rerankings', () => {
-  // Mock server tests are disabled
-  test.skip('create: only required params', async () => {
+  test('create: only required params', async () => {
     const responsePromise = client.rerankings.create({
       model: 'kanon-2-reranker',
       query: 'What are the essential elements required to establish a negligence claim?',
@@ -30,8 +29,7 @@ describe('resource rerankings', () => {
     expect(dataAndResponse.response).toBe(rawResponse);
   });
 
-  // Mock server tests are disabled
-  test.skip('create: required and optional params', async () => {
+  test('create: required and optional params', async () => {
     const response = await client.rerankings.create({
       model: 'kanon-2-reranker',
       query: 'What are the essential elements required to establish a negligence claim?',
