@@ -8,8 +8,7 @@ const client = new Isaacus({
 });
 
 describe('resource enrichments', () => {
-  // Mock server tests are disabled
-  test.skip('create: only required params', async () => {
+  test('create: only required params', async () => {
     const responsePromise = client.enrichments.create({
       model: 'kanon-2-enricher',
       texts: [
@@ -25,8 +24,7 @@ describe('resource enrichments', () => {
     expect(dataAndResponse.response).toBe(rawResponse);
   });
 
-  // Mock server tests are disabled
-  test.skip('create: required and optional params', async () => {
+  test('create: required and optional params', async () => {
     const response = await client.enrichments.create({
       model: 'kanon-2-enricher',
       texts: [

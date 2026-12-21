@@ -8,8 +8,7 @@ const client = new Isaacus({
 });
 
 describe('resource embeddings', () => {
-  // Mock server tests are disabled
-  test.skip('create: only required params', async () => {
+  test('create: only required params', async () => {
     const responsePromise = client.embeddings.create({
       model: 'kanon-2.5-embedder',
       texts: ['Are restraints of trade enforceable under English law?', 'What is a non-compete clause?'],
@@ -23,8 +22,7 @@ describe('resource embeddings', () => {
     expect(dataAndResponse.response).toBe(rawResponse);
   });
 
-  // Mock server tests are disabled
-  test.skip('create: required and optional params', async () => {
+  test('create: required and optional params', async () => {
     const response = await client.embeddings.create({
       model: 'kanon-2.5-embedder',
       texts: ['Are restraints of trade enforceable under English law?', 'What is a non-compete clause?'],
