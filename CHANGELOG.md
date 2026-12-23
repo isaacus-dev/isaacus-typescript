@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.1](https://github.com/isaacus-dev/isaacus-typescript/compare/v0.25.0...v0.25.1) (2026-12-23)
+
+
+### Chores
+
+* pass npmjs registry in bin/publish-npm for OIDC publishing ([7f915f3](https://github.com/isaacus-dev/isaacus-typescript/commit/7f915f337fd084eed96ddabf3b010482d42f15c4))
+
 ## [0.25.0](https://github.com/isaacus-dev/isaacus-typescript/compare/v0.24.0...v0.25.0) (2026-12-21)
 
 
